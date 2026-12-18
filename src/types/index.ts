@@ -50,7 +50,7 @@ export interface UserProfile extends Preferences {
   photoInitials: string
 }
 
-/** Message body is AES-GCM ciphertext; metadata stays readable for sorting/UI. */
+/** In-memory message record. At rest, body is AES-GCM ciphertext and metadata is encrypted separately. */
 export interface EncryptedStoredMessage {
   id: string
   senderId: string

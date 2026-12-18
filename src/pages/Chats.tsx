@@ -30,7 +30,7 @@ export function Chats() {
           <h1>Chats</h1>
           <p>
             {threads.length === 0
-              ? 'Encrypted threads with your matches.'
+              ? 'Locally encrypted threads with your matches.'
               : `${threads.length} conversation${threads.length === 1 ? '' : 's'}`}
           </p>
         </div>
@@ -39,8 +39,8 @@ export function Chats() {
           <div className="empty-state">
             <h2>No chats yet</h2>
             <p>
-              Open a match and tap Say hi to start an end-to-end encrypted
-              conversation.
+              Open a match and tap Say hi to start a conversation encrypted at
+              rest in this browser.
             </p>
             <Link to="/matches" className="btn btn-primary" style={{ marginTop: 16 }}>
               View matches

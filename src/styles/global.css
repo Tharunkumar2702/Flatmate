@@ -1419,6 +1419,33 @@ p {
   }
 }
 
+.app-banner {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  background: #f8ddd2;
+  color: var(--ink);
+  font-size: 0.85rem;
+  border-bottom: 1px solid rgba(201, 98, 72, 0.25);
+}
+
+.app-banner p {
+  margin: 0;
+}
+
+.app-banner button {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--coral-600);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

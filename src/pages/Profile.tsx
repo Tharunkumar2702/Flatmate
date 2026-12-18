@@ -22,9 +22,17 @@ import {
   type Hobby,
 } from '../types'
 import { formatBudget } from '../utils/compatibility'
+import {
+  MAX_BIO_LENGTH,
+  MAX_CITY_LENGTH,
+  MAX_NAME_LENGTH,
+  parseUserProfile,
+  profileSaveError,
+  sanitizePhotoGradient,
+} from '../utils/validate'
 
 export function Profile() {
-  const { profile, saveProfile, resetApp, state } = useApp()
+  const { profile, saveProfile, resetApp, lockSession, state } = useApp()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
 
@@ -51,7 +59,7 @@ export function Profile() {
         <div className="profile-hero">
           <div
             className="profile-avatar"
-            style={{ background: profile.photoGradient }}
+            style={{ background: sanitizePhotoGradient(profile.photoGradient) }}
             aria-hidden
           >
             {profile.photoInitials}
@@ -67,7 +75,9 @@ export function Profile() {
             profile={profile}
             onCancel={() => setEditing(false)}
             onSave={(next) => {
-              saveProfile(next, true)
+              const parsed = parseUserProfile(next)
+              if (!parsed) return
+              saveProfile(parsed, true)
               setEditing(false)
             }}
           />
@@ -130,9 +140,22 @@ export function Profile() {
                 type="button"
                 className="btn btn-ghost btn-block"
                 onClick={() => {
-                  if (window.confirm('Reset profile, likes, and matches on this device?')) {
-                    resetApp()
-                    navigate('/')
+                  lockSession()
+                  navigate('/login')
+                }}
+              >
+                Lock this device
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-block"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      'Reset profile, likes, matches, passphrase, and the stored encryption key on this device?',
+                    )
+                  ) {
+                    void resetApp().then(() => navigate('/'))
                   }
                 }}
               >
@@ -157,6 +180,7 @@ function ProfileEditor({
   onCancel: () => void
 }) {
   const [draft, setDraft] = useState(profile)
+  const [error, setError] = useState<string | null>(null)
 
   const toggleHobby = (hobby: Hobby) => {
     setDraft((d) => {
@@ -173,9 +197,10 @@ function ProfileEditor({
         <h2>Basics</h2>
         <div className="field">
           <label htmlFor="edit-name">Name</label>
-          <input
+            <input
             id="edit-name"
             value={draft.name}
+            maxLength={MAX_NAME_LENGTH}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           />
         </div>
@@ -190,17 +215,19 @@ function ProfileEditor({
         </div>
         <div className="field">
           <label htmlFor="edit-city">City / area</label>
-          <input
-            id="edit-city"
-            value={draft.city}
-            onChange={(e) => setDraft({ ...draft, city: e.target.value })}
-          />
+            <input
+              id="edit-city"
+              value={draft.city}
+              maxLength={MAX_CITY_LENGTH}
+              onChange={(e) => setDraft({ ...draft, city: e.target.value })}
+            />
         </div>
         <div className="field">
           <label htmlFor="edit-bio">Bio</label>
-          <textarea
+            <textarea
             id="edit-bio"
             value={draft.bio}
+            maxLength={MAX_BIO_LENGTH}
             onChange={(e) => setDraft({ ...draft, bio: e.target.value })}
           />
         </div>
@@ -288,8 +315,33 @@ function ProfileEditor({
         </div>
       </section>
 
+      {error ? (
+        <p className="onboarding-hint" role="alert">
+          {error}
+        </p>
+      ) : null}
+
       <div className="profile-actions">
-        <button type="button" className="btn btn-primary btn-block" onClick={() => onSave(draft)}>
+        <button
+          type="button"
+          className="btn btn-primary btn-block"
+          onClick={() => {
+            const next = {
+              ...draft,
+              name: draft.name.trim(),
+              city: draft.city.trim(),
+              bio: draft.bio.trim(),
+              photoGradient: sanitizePhotoGradient(draft.photoGradient),
+            }
+            const saveError = profileSaveError(next)
+            if (saveError) {
+              setError(saveError)
+              return
+            }
+            setError(null)
+            onSave(next)
+          }}
+        >
           Save changes
         </button>
         <button type="button" className="btn btn-ghost btn-block" onClick={onCancel}>

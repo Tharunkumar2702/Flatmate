@@ -2,8 +2,23 @@ import { Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 
 export function Welcome() {
-  const { state } = useApp()
-  const continueTo = state.onboardingComplete ? '/discover' : '/onboarding'
+  const { sessionUnlocked, hasAccount, state } = useApp()
+
+  const continueTo = !sessionUnlocked
+    ? hasAccount
+      ? '/login'
+      : '/signup'
+    : state.onboardingComplete && state.profile
+      ? '/discover'
+      : '/onboarding'
+
+  const cta = !sessionUnlocked
+    ? hasAccount
+      ? 'Unlock this device'
+      : 'Create a passphrase'
+    : state.onboardingComplete
+      ? 'Continue discovering'
+      : 'Find my flatmate'
 
   return (
     <div className="welcome">
@@ -19,13 +34,11 @@ export function Welcome() {
         </p>
         <div className="welcome-actions">
           <Link to={continueTo} className="btn btn-primary btn-block">
-            {state.onboardingComplete ? 'Continue discovering' : 'Find my flatmate'}
+            {cta}
           </Link>
-          {!state.onboardingComplete && (
-            <p style={{ textAlign: 'center', fontSize: '0.85rem', color: 'var(--ink-muted)' }}>
-              Takes about 2 minutes · preferences stay on your device
-            </p>
-          )}
+          <p style={{ textAlign: 'center', fontSize: '0.85rem', color: 'var(--ink-muted)' }}>
+            Local passphrase session · data stays on this device
+          </p>
         </div>
       </div>
     </div>

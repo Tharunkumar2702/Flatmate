@@ -20,6 +20,14 @@ import {
   type Smoking,
   type UserProfile,
 } from '../types'
+import {
+  DEFAULT_PHOTO_GRADIENT,
+  MAX_BIO_LENGTH,
+  MAX_CITY_LENGTH,
+  MAX_NAME_LENGTH,
+  parseUserProfile,
+  sanitizePhotoGradient,
+} from '../utils/validate'
 
 const TOTAL_STEPS = 8
 
@@ -78,13 +86,17 @@ export function Onboarding() {
         const nameTrim = draft.name.trim()
         const cityTrim = draft.city.trim()
         const ageNum = Number(draft.age)
-        const nameOk = nameTrim.length >= 2
-        const ageOk = draft.age.trim() !== '' && ageNum >= 18 && ageNum <= 80
-        const cityOk = cityTrim.length >= 2
+        const nameOk = nameTrim.length >= 2 && nameTrim.length <= MAX_NAME_LENGTH
+        const ageOk =
+          draft.age.trim() !== '' &&
+          Number.isInteger(ageNum) &&
+          ageNum >= 18 &&
+          ageNum <= 80
+        const cityOk = cityTrim.length >= 2 && cityTrim.length <= MAX_CITY_LENGTH
         const missing: string[] = []
-        if (!nameOk) missing.push('name (at least 2 characters)')
+        if (!nameOk) missing.push(`name (2–${MAX_NAME_LENGTH} characters)`)
         if (!ageOk) missing.push('age (18–80)')
-        if (!cityOk) missing.push('city / area')
+        if (!cityOk) missing.push(`city / area (2–${MAX_CITY_LENGTH} characters)`)
         return {
           canContinue: nameOk && ageOk && cityOk,
           hint:
@@ -93,18 +105,26 @@ export function Onboarding() {
               : null,
           // Highlight only when the user typed something invalid — not empty defaults
           invalid: {
-            name: nameTrim.length > 0 && nameTrim.length < 2,
+            name:
+              nameTrim.length > 0 &&
+              (nameTrim.length < 2 || nameTrim.length > MAX_NAME_LENGTH),
             age: draft.age.trim() !== '' && (ageNum < 18 || ageNum > 80),
-            city: cityTrim.length > 0 && cityTrim.length < 2,
+            city:
+              cityTrim.length > 0 &&
+              (cityTrim.length < 2 || cityTrim.length > MAX_CITY_LENGTH),
           },
         }
       }
       case 1: {
         const len = draft.bio.trim().length
-        const ok = len >= 20
+        const ok = len >= 20 && len <= MAX_BIO_LENGTH
         return {
           canContinue: ok,
-          hint: ok ? null : `Bio needs at least 20 characters (${len}/20).`,
+          hint: ok
+            ? null
+            : len > MAX_BIO_LENGTH
+              ? `Bio can be at most ${MAX_BIO_LENGTH} characters.`
+              : `Bio needs at least 20 characters (${len}/20).`,
           invalid: { bio: len > 0 && !ok },
         }
       }
@@ -195,9 +215,9 @@ export function Onboarding() {
       age: Number(draft.age),
       bio: draft.bio.trim(),
       city: draft.city.trim(),
-      photoGradient:
-        profile?.photoGradient ??
-        'linear-gradient(145deg, #7eb8a2 0%, #3d7a6a 50%, #e07a5f 100%)',
+      photoGradient: sanitizePhotoGradient(
+        profile?.photoGradient ?? DEFAULT_PHOTO_GRADIENT,
+      ),
       photoInitials: initialsFromName(draft.name),
       hobbies: draft.hobbies,
       sleepTiming: draft.sleepTiming as SleepTiming,
@@ -210,6 +230,7 @@ export function Onboarding() {
       budgetMin: min,
       budgetMax: max,
     }
+    if (!parseUserProfile(next)) return
     saveProfile(next, true)
     navigate('/discover')
   }
@@ -314,6 +335,7 @@ function StepContent({
                 value={draft.name}
                 onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
                 placeholder="Your first name"
+                maxLength={MAX_NAME_LENGTH}
                 autoComplete="given-name"
                 aria-required
                 aria-invalid={invalid.name || undefined}
@@ -346,6 +368,7 @@ function StepContent({
                 value={draft.city}
                 onChange={(e) => setDraft((d) => ({ ...d, city: e.target.value }))}
                 placeholder="e.g. Koramangala, Bangalore"
+                maxLength={MAX_CITY_LENGTH}
                 aria-required
                 aria-invalid={invalid.city || undefined}
               />
@@ -368,6 +391,7 @@ function StepContent({
                 value={draft.bio}
                 onChange={(e) => setDraft((d) => ({ ...d, bio: e.target.value }))}
                 placeholder="Early riser, cook on weekends, looking for a calm flat near the metro…"
+                maxLength={MAX_BIO_LENGTH}
                 aria-required
                 aria-invalid={invalid.bio || undefined}
               />

@@ -9,6 +9,7 @@ import {
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { MOCK_PROFILES } from '../data/mockProfiles'
+import { MAX_CHAT_MESSAGE_LENGTH } from '../utils/validate'
 
 function formatMessageTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], {
@@ -31,10 +32,11 @@ export function ChatThread() {
 
   const person = MOCK_PROFILES.find((p) => p.id === matchId) ?? null
   const isMatch = state.matches.includes(matchId)
-  const conversation = getConversation(matchId)
+  const conversation = isMatch ? getConversation(matchId) : null
 
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -44,9 +46,9 @@ export function ChatThread() {
   }, [matchId, isMatch, chatReady, openOrCreateChat])
 
   useEffect(() => {
-    if (!matchId || !conversation) return
+    if (!matchId || !isMatch || !conversation) return
     markChatRead(matchId)
-  }, [matchId, conversation?.messages.length, markChatRead, conversation])
+  }, [matchId, isMatch, conversation?.messages.length, markChatRead, conversation])
 
   useLayoutEffect(() => {
     const el = listRef.current
@@ -64,10 +66,14 @@ export function ChatThread() {
     if (!text || sending) return
     setSending(true)
     setDraft('')
+    setSendError(null)
     try {
       await sendMessage(matchId, text)
-    } catch {
+    } catch (err) {
       setDraft(text)
+      setSendError(
+        err instanceof Error ? err.message : 'Could not send or save this message.',
+      )
     } finally {
       setSending(false)
       inputRef.current?.focus()
@@ -110,7 +116,7 @@ export function ChatThread() {
                 d="M17 8h-1V6a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2zm-7-2a2 2 0 0 1 4 0v2h-4V6zm7 12H7v-8h10v8z"
               />
             </svg>
-            End-to-end encrypted
+            Encrypted at rest
           </p>
         </div>
         <Link to="/chats" className="chat-header-link">
@@ -122,8 +128,8 @@ export function ChatThread() {
         {messages.length === 0 ? (
           <div className="chat-empty-thread">
             <p>
-              Say hi to {person.name}. Your messages are encrypted before they
-              hit local storage.
+              Say hi to {person.name}. Your messages are encrypted in this
+              browser before they are stored locally.
             </p>
           </div>
         ) : (
@@ -146,6 +152,12 @@ export function ChatThread() {
         )}
       </div>
 
+      {sendError ? (
+        <p className="onboarding-hint" role="alert" style={{ margin: '0 16px 8px' }}>
+          {sendError}
+        </p>
+      ) : null}
+
       <form className="chat-composer" onSubmit={(e) => void onSubmit(e)}>
         <textarea
           ref={inputRef}
@@ -153,9 +165,12 @@ export function ChatThread() {
           rows={1}
           placeholder={`Message ${person.name}…`}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) =>
+            setDraft(e.target.value.slice(0, MAX_CHAT_MESSAGE_LENGTH))
+          }
           onKeyDown={onKeyDown}
           aria-label="Message"
+          maxLength={MAX_CHAT_MESSAGE_LENGTH}
           disabled={!chatReady}
         />
         <button

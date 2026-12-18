@@ -28,6 +28,7 @@ export function MatchDetailModal({
   const navigate = useNavigate()
   const { openOrCreateChat } = useApp()
   const [opening, setOpening] = useState(false)
+  const [openError, setOpenError] = useState<string | null>(null)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -48,12 +49,16 @@ export function MatchDetailModal({
   const sayHi = async () => {
     if (opening) return
     setOpening(true)
+    setOpenError(null)
     try {
       await openOrCreateChat(profile.id)
       onClose()
       navigate(`/chat/${profile.id}`)
-    } catch {
+    } catch (err) {
       setOpening(false)
+      setOpenError(
+        err instanceof Error ? err.message : 'Could not open this chat.',
+      )
     }
   }
 
@@ -140,6 +145,11 @@ export function MatchDetailModal({
         </section>
 
         <div className="match-detail-actions">
+          {openError ? (
+            <p className="onboarding-hint" role="alert">
+              {openError}
+            </p>
+          ) : null}
           <button
             type="button"
             className="btn btn-primary btn-block"

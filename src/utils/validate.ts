@@ -1,12 +1,18 @@
 import { MOCK_PROFILES } from '../data/mockProfiles'
 import {
+  AVATAR_IDS,
+  FLAT_SCENE_IDS,
   HOBBY_OPTIONS,
+  LEGACY_AVATAR_MAP,
+  type AvatarId,
   type Cleanliness,
   type Drinking,
+  type FlatSceneId,
   type FoodPreference,
   type GuestsComfort,
   type Hobby,
   type LookingFor,
+  type Membership,
   type SleepTiming,
   type Smoking,
   type UserProfile,
@@ -18,10 +24,27 @@ export const MAX_NAME_LENGTH = 40
 export const MAX_CITY_LENGTH = 80
 export const MAX_BIO_LENGTH = 500
 export const MAX_BUDGET = 10_000_000
+export const MAX_PHOTO_DATA_URL_LENGTH = 280_000
+export const MAX_FLAT_PHOTOS = 3
+const AVATAR_SET = new Set<string>(AVATAR_IDS)
+const SCENE_SET = new Set<string>(FLAT_SCENE_IDS)
+const PHOTO_DATA_URL =
+  /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/
 export const DEFAULT_PHOTO_GRADIENT =
   'linear-gradient(145deg, #7eb8a2 0%, #3d7a6a 50%, #e07a5f 100%)'
 
 export const MOCK_PROFILE_IDS = new Set(MOCK_PROFILES.map((p) => p.id))
+export const LIVE_RELAY_ID = /^u_[a-z0-9-]{8,40}$/
+export const CHAT_MESSAGE_ID = /^[A-Za-z0-9-]{8,80}$/
+const CHAT_CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/
+
+export function isLiveRelayId(id: unknown): id is `u_${string}` {
+  return typeof id === 'string' && LIVE_RELAY_ID.test(id)
+}
+
+export function isChatMessageId(id: unknown): id is string {
+  return typeof id === 'string' && CHAT_MESSAGE_ID.test(id)
+}
 
 const SLEEP_VALUES: readonly SleepTiming[] = ['early_bird', 'night_owl', 'flexible']
 const SMOKING_VALUES: readonly Smoking[] = ['yes', 'no', 'occasionally', 'outdoors_only']
@@ -72,15 +95,57 @@ export function sanitizePhotoGradient(value: unknown): string {
   return trimmed
 }
 
-export function sanitizePhotoInitials(value: unknown, fallbackName = ''): string {
-  if (typeof value === 'string') {
-    const cleaned = value.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase()
-    if (cleaned.length >= 1) return cleaned
+/** Keep stored initials as unused legacy data. Never derive them from a name. */
+export function sanitizePhotoInitials(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  return value.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase()
+}
+
+/** Return a real chosen illustration id, or null when missing/invalid. */
+export function sanitizeAvatarId(value: unknown): AvatarId | null {
+  if (typeof value !== 'string') return null
+  if (AVATAR_SET.has(value)) return value as AvatarId
+  if (Object.hasOwn(LEGACY_AVATAR_MAP, value)) return LEGACY_AVATAR_MAP[value]
+  return null
+}
+
+export function sanitizePhotoDataUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  if (value.length > MAX_PHOTO_DATA_URL_LENGTH) return null
+  if (!PHOTO_DATA_URL.test(value)) return null
+  return value
+}
+
+export function sanitizeFlatPhoto(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  if (SCENE_SET.has(value)) return value as FlatSceneId
+  return sanitizePhotoDataUrl(value)
+}
+
+export function sanitizeFlatPhotos(
+  value: unknown,
+  lookingFor: LookingFor | null,
+): string[] {
+  if (lookingFor !== 'seeking_flatmate' || !Array.isArray(value)) return []
+  const photos: string[] = []
+  for (const item of value) {
+    const photo = sanitizeFlatPhoto(item)
+    if (!photo || photos.includes(photo)) continue
+    photos.push(photo)
+    if (photos.length >= MAX_FLAT_PHOTOS) break
   }
-  const parts = fallbackName.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return 'FM'
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase()
-  return (parts[0]![0]! + parts[1]![0]!).toUpperCase()
+  return photos
+}
+
+export function sanitizeMembership(value: unknown): Membership {
+  return value === 'premium' ? 'premium' : 'free'
+}
+
+export function todayKey(now = new Date()): string {
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 export function parseEncryptedPayload(value: unknown): EncryptedPayload | null {
@@ -95,7 +160,11 @@ export function parseIdList(value: unknown): string[] | null {
   const ids: string[] = []
   const seen = new Set<string>()
   for (const item of value) {
-    if (typeof item !== 'string' || !MOCK_PROFILE_IDS.has(item) || seen.has(item)) {
+    if (
+      typeof item !== 'string' ||
+      seen.has(item) ||
+      (!MOCK_PROFILE_IDS.has(item) && !isLiveRelayId(item))
+    ) {
       continue
     }
     seen.add(item)
@@ -137,19 +206,26 @@ export function parseUserProfile(value: unknown): UserProfile | null {
   if (!isOneOf(value.foodPreference, FOOD_VALUES)) return null
   if (!isOneOf(value.cleanliness, CLEANLINESS_VALUES)) return null
   if (!isOneOf(value.guestsComfort, GUESTS_VALUES)) return null
-  if (!isOneOf(value.lookingFor, LOOKING_FOR_VALUES)) return null
+  const lookingFor =
+    value.lookingFor == null || value.lookingFor === ''
+      ? null
+      : value.lookingFor
+  if (lookingFor !== null && !isOneOf(lookingFor, LOOKING_FOR_VALUES)) return null
   if (!isFiniteNumber(value.budgetMin) || !isFiniteNumber(value.budgetMax)) return null
   if (value.budgetMin <= 0 || value.budgetMax < value.budgetMin) return null
   if (value.budgetMin > MAX_BUDGET || value.budgetMax > MAX_BUDGET) return null
 
   return {
-    id: typeof value.id === 'string' && value.id.trim() ? value.id.trim().slice(0, 40) : 'me',
+    id: sanitizeProfileId(value.id),
     name,
     age,
     bio,
     city,
     photoGradient: sanitizePhotoGradient(value.photoGradient),
-    photoInitials: sanitizePhotoInitials(value.photoInitials, name),
+    photoInitials: sanitizePhotoInitials(value.photoInitials),
+    avatarId: sanitizeAvatarId(value.avatarId),
+    photoDataUrl: sanitizePhotoDataUrl(value.photoDataUrl),
+    flatPhotos: sanitizeFlatPhotos(value.flatPhotos, lookingFor),
     hobbies,
     sleepTiming: value.sleepTiming,
     smoking: value.smoking,
@@ -157,7 +233,7 @@ export function parseUserProfile(value: unknown): UserProfile | null {
     foodPreference: value.foodPreference,
     cleanliness: value.cleanliness,
     guestsComfort: value.guestsComfort,
-    lookingFor: value.lookingFor,
+    lookingFor,
     budgetMin: value.budgetMin,
     budgetMax: value.budgetMax,
   }
@@ -175,6 +251,24 @@ export function clampChatMessage(body: string): string {
   return body.trim().slice(0, MAX_CHAT_MESSAGE_LENGTH)
 }
 
+/** Trimmed chat body suitable for relay delivery, or null when invalid. */
+export function parseChatMessage(body: unknown): string | null {
+  if (typeof body !== 'string') return null
+  const trimmed = body.trim()
+  if (!trimmed || trimmed.length > MAX_CHAT_MESSAGE_LENGTH) return null
+  if (CHAT_CONTROL_CHARS.test(trimmed)) return null
+  return trimmed
+}
+
+function sanitizeProfileId(value: unknown): string {
+  if (typeof value !== 'string') return 'me'
+  const trimmed = value.trim()
+  if (isLiveRelayId(trimmed) || MOCK_PROFILE_IDS.has(trimmed) || trimmed === 'me') {
+    return trimmed
+  }
+  return trimmed ? trimmed.slice(0, 40) : 'me'
+}
+
 export function isSafeMatchId(id: unknown): id is string {
-  return typeof id === 'string' && MOCK_PROFILE_IDS.has(id)
+  return typeof id === 'string' && (MOCK_PROFILE_IDS.has(id) || isLiveRelayId(id))
 }

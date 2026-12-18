@@ -1,0 +1,17 @@
+---
+description: Run independent queued tasks on separate agents in parallel
+alwaysApply: true
+---
+
+# Parallel independent tasks
+
+When two or more independent tasks are queued, launch them on separate agents in parallel. Do not sequence independent work in one worker.
+
+Independent means the tasks do not need each other's unfinished result, and they can own separate files or a clearly separated slice.
+
+- Give each agent its own files, goal, and verification.
+- Do not let two agents edit the same file.
+- Each agent reports its own result.
+- Sequence work only when one task truly depends on the other finishing first.
+
+Example: chat delivery through the relay and a compatibility-score rewrite are independent. Start both agents together.

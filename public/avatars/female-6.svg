@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect width="256" height="256" fill="#FF2E93"/>
+  <circle cx="128" cy="120" r="80" fill="#FF8AC4"/>
+  <path d="M34 256c10-54 40-82 94-82s84 28 94 82H34z" fill="#00C9A7"/>
+  <path d="M90 170c8 16 22 26 38 26s30-10 38-26v20c-10 14-24 22-38 22s-28-8-38-22v-20z" fill="#B56B42"/>
+  <ellipse cx="82" cy="128" rx="11" ry="15" fill="#B56B42"/>
+  <ellipse cx="174" cy="128" rx="11" ry="15" fill="#B56B42"/>
+  <ellipse cx="128" cy="126" rx="43" ry="51" fill="#D08858"/>
+  <path d="M80 116c4-42 22-64 48-64s44 22 48 64c-8-24-22-38-48-38s-40 14-48 38z" fill="#1A1020"/>
+  <path d="M78 120c-10 8-18 28-16 58 2 18 10 34 18 44 2-18-2-42 2-62 2-12 0-28-4-40z" fill="#1A1020"/>
+  <path d="M178 120c10 8 18 28 16 58-2 18-10 34-18 44-2-18 2-42-2-62-2-12 0-28 4-40z" fill="#1A1020"/>
+  <circle cx="78" cy="168" r="8" fill="#FFD23F"/>
+  <circle cx="178" cy="168" r="8" fill="#FFD23F"/>
+  <path d="M78 176c-2 14 0 28 6 40" fill="none" stroke="#1A1020" stroke-width="10" stroke-linecap="round"/>
+  <path d="M178 176c2 14 0 28-6 40" fill="none" stroke="#1A1020" stroke-width="10" stroke-linecap="round"/>
+  <ellipse cx="112" cy="126" rx="5" ry="6" fill="#24140E"/>
+  <ellipse cx="144" cy="126" rx="5" ry="6" fill="#24140E"/>
+  <circle cx="113.3" cy="124.4" r="1.5" fill="#FFF8F0"/>
+  <circle cx="145.3" cy="124.4" r="1.5" fill="#FFF8F0"/>
+  <path d="M102 116c5-4 14-4 20 0" fill="none" stroke="#1A1020" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M134 116c5-4 14-4 20 0" fill="none" stroke="#1A1020" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M128 132c-1.5 7-1.5 11 0 15" fill="none" stroke="#965430" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M114 158c7 7 21 7 28 0" fill="none" stroke="#A33E4A" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="104" cy="142" r="6.5" fill="#D87862" opacity="0.4"/>
+  <circle cx="152" cy="142" r="6.5" fill="#D87862" opacity="0.4"/>
+  <circle cx="128" cy="198" r="7" fill="#FFD23F"/>
+</svg>

@@ -1,7 +1,11 @@
 import { Link } from 'react-router-dom'
+import { AdSlot } from '../components/AdSlot'
 import { BottomNav } from '../components/BottomNav'
+import { Icon } from '../components/Icon'
+import { PageHeader } from '../components/PageHeader'
+import { ProfileAvatar } from '../components/ProfileAvatar'
 import { useApp } from '../context/AppContext'
-import { MOCK_PROFILES } from '../data/mockProfiles'
+import { FREE_DAILY_MESSAGE_LIMIT } from '../types'
 
 function formatChatTime(ts: number): string {
   const d = new Date(ts)
@@ -17,76 +21,83 @@ function formatChatTime(ts: number): string {
 }
 
 export function Chats() {
-  const { conversations, matchProfiles } = useApp()
+  const { conversations, matchProfiles, isPremium, messagesRemaining, getMatchProfile } =
+    useApp()
 
-  const threads = conversations.filter((c) =>
-    matchProfiles.some((m) => m.id === c.matchId),
-  )
+  const threads = conversations.filter((c) => matchProfiles.some((m) => m.id === c.matchId))
 
   return (
     <div className="app-shell">
       <main className="app-main">
-        <div className="matches-header">
-          <h1>Chats</h1>
-          <p>
-            {threads.length === 0
+        <PageHeader
+          title="Chats"
+          subtitle={
+            threads.length === 0
               ? 'Locally encrypted threads with your matches.'
-              : `${threads.length} conversation${threads.length === 1 ? '' : 's'}`}
+              : `${threads.length} conversation${threads.length === 1 ? '' : 's'}`
+          }
+        />
+
+        <div className="plan-strip">
+          <p>
+            {isPremium
+              ? 'Premium · unlimited chat, no ads'
+              : `${messagesRemaining ?? 0} of ${FREE_DAILY_MESSAGE_LIMIT} free messages left today`}
           </p>
+          <Link to="/premium" className="btn btn-ghost btn-sm">
+            <Icon name="crown" size={16} />
+            {isPremium ? 'Premium' : 'See Premium'}
+          </Link>
         </div>
+
+        {!isPremium ? <AdSlot placement="chats" /> : null}
 
         {threads.length === 0 ? (
           <div className="empty-state">
+            <div className="empty-icon" aria-hidden="true">
+              <Icon name="chat" size={28} />
+            </div>
             <h2>No chats yet</h2>
             <p>
-              Open a match and tap Say hi to start a conversation encrypted at
-              rest in this browser.
+              Open a match and tap Say hi to start a conversation encrypted at rest in this
+              browser.
             </p>
-            <Link to="/matches" className="btn btn-primary" style={{ marginTop: 16 }}>
+            <Link to="/matches" className="btn btn-primary">
               View matches
             </Link>
           </div>
         ) : (
-          <div className="match-list">
-            {threads.map((thread, i) => {
-              const person =
-                MOCK_PROFILES.find((p) => p.id === thread.matchId) ?? null
+          <ul className="person-list">
+            {threads.map((thread) => {
+              const person = getMatchProfile(thread.matchId)
               if (!person) return null
               return (
-                <Link
-                  key={thread.matchId}
-                  to={`/chat/${thread.matchId}`}
-                  className="match-item chat-thread-item"
-                  style={{ animationDelay: `${i * 0.05}s` }}
-                  aria-label={`Chat with ${person.name}`}
-                >
-                  <div
-                    className="match-avatar"
-                    style={{ background: person.photoGradient }}
-                    aria-hidden
+                <li key={thread.matchId}>
+                  <Link
+                    to={`/chat/${thread.matchId}`}
+                    className="person-row"
+                    aria-label={`Chat with ${person.name}${thread.unreadCount > 0 ? `, ${thread.unreadCount} unread` : ''}`}
                   >
-                    {person.photoInitials}
-                  </div>
-                  <div className="match-info chat-thread-info">
-                    <div className="chat-thread-top">
-                      <h3>{person.name}</h3>
-                      <span className="chat-thread-time">
-                        {formatChatTime(thread.updatedAt)}
+                    <ProfileAvatar profile={person} size="md" />
+                    <span className="person-main">
+                      <span className="person-top">
+                        <span className="person-name">{person.name}</span>
+                        <span className="person-time">{formatChatTime(thread.updatedAt)}</span>
                       </span>
-                    </div>
-                    <p className="chat-thread-preview">
-                      {thread.lastMessagePreview ?? 'Say hi to start chatting'}
-                    </p>
-                  </div>
-                  {thread.unreadCount > 0 ? (
-                    <span className="chat-unread-badge" aria-label={`${thread.unreadCount} unread`}>
-                      {thread.unreadCount > 9 ? '9+' : thread.unreadCount}
+                      <span className={`person-sub${thread.unreadCount > 0 ? ' is-unread' : ''}`}>
+                        {thread.lastMessagePreview ?? 'Say hi to start chatting'}
+                      </span>
                     </span>
-                  ) : null}
-                </Link>
+                    {thread.unreadCount > 0 ? (
+                      <span className="count-badge" aria-hidden="true">
+                        {thread.unreadCount > 9 ? '9+' : thread.unreadCount}
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
               )
             })}
-          </div>
+          </ul>
         )}
       </main>
       <BottomNav />

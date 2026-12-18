@@ -1,5 +1,7 @@
-import { useMemo, useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { useId, useMemo, useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { BackButton } from '../components/BackButton'
+import { Icon } from '../components/Icon'
 import { useApp } from '../context/AppContext'
 import {
   MAX_PASSPHRASE_LENGTH,
@@ -17,6 +19,8 @@ export function Auth({ mode }: { mode: 'login' | 'signup' }) {
     login,
     resetApp,
   } = useApp()
+  const navigate = useNavigate()
+  const helpId = useId()
   const [passphrase, setPassphrase] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -29,6 +33,7 @@ export function Auth({ mode }: { mode: 'login' | 'signup' }) {
     : 'Enter the passphrase for this device. Reloading the page locks chats and profile again.'
 
   const issue = useMemo(() => passphraseIssue(passphrase), [passphrase])
+  const toWelcome = () => navigate('/', { replace: true })
 
   if (sessionUnlocked) {
     return (
@@ -45,35 +50,41 @@ export function Auth({ mode }: { mode: 'login' | 'signup' }) {
   if (isSignup && hasExistingVault) {
     return (
       <div className="app-shell">
-        <main className="app-main no-nav">
+        <main className="auth-screen">
+          <div className="top-bar">
+            <BackButton onClick={toWelcome} label="Back to welcome" />
+          </div>
           <div className="empty-state">
+            <div className="empty-icon" aria-hidden="true">
+              <Icon name="lock" size={28} />
+            </div>
             <h2>Existing vault found</h2>
             <p>
-              This device already has encrypted FlatMatch data. A new passphrase
-              cannot open that vault. Unlock with the original passphrase, or
-              reset app data.
+              This device already has encrypted FlatMatch data. A new passphrase cannot open
+              that vault. Unlock with the original passphrase, or reset app data.
             </p>
-            {hasAccount ? (
-              <Link to="/login" className="btn btn-primary" style={{ marginTop: 16 }}>
-                Unlock with original passphrase
-              </Link>
-            ) : null}
-            <button
-              type="button"
-              className="btn btn-ghost"
-              style={{ marginTop: 12 }}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    'Reset profile, likes, matches, passphrase, and the stored encryption key on this device?',
-                  )
-                ) {
-                  void resetApp()
-                }
-              }}
-            >
-              Reset app data
-            </button>
+            <div className="action-stack">
+              {hasAccount ? (
+                <Link to="/login" replace className="btn btn-primary btn-block">
+                  Unlock with original passphrase
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn-danger-ghost btn-block"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      'Reset profile, likes, matches, passphrase, and the stored encryption key on this device?',
+                    )
+                  ) {
+                    void resetApp()
+                  }
+                }}
+              >
+                Reset app data
+              </button>
+            </div>
           </div>
         </main>
       </div>
@@ -111,14 +122,18 @@ export function Auth({ mode }: { mode: 'login' | 'signup' }) {
 
   return (
     <div className="app-shell">
-      <main className="app-main no-nav">
-        <div className="onboarding-header">
-          <p className="step-kicker">Local session</p>
-          <h1 className="step-title">{title}</h1>
-          <p className="step-sub">{subtitle}</p>
+      <main className="auth-screen">
+        <div className="top-bar">
+          <BackButton onClick={toWelcome} label="Back to welcome" />
         </div>
 
-        <form onSubmit={(e) => void onSubmit(e)} style={{ marginTop: 24 }}>
+        <div className="auth-mark" aria-hidden="true">
+          <Icon name={isSignup ? 'shield' : 'lock'} size={28} />
+        </div>
+        <h1 className="screen-title">{title}</h1>
+        <p className="screen-sub">{subtitle}</p>
+
+        <form className="auth-form" onSubmit={(e) => void onSubmit(e)} noValidate>
           <div className="field">
             <label htmlFor="passphrase">Passphrase</label>
             <input
@@ -130,8 +145,10 @@ export function Auth({ mode }: { mode: 'login' | 'signup' }) {
               minLength={MIN_PASSPHRASE_LENGTH}
               maxLength={MAX_PASSPHRASE_LENGTH}
               aria-required
+              aria-describedby={helpId}
+              enterKeyHint={isSignup ? 'next' : 'go'}
             />
-            <span className="field-help">
+            <span id={helpId} className="field-help">
               At least {MIN_PASSPHRASE_LENGTH} characters. The vault key is stored only in wrapped form.
             </span>
           </div>
@@ -148,22 +165,18 @@ export function Auth({ mode }: { mode: 'login' | 'signup' }) {
                 minLength={MIN_PASSPHRASE_LENGTH}
                 maxLength={MAX_PASSPHRASE_LENGTH}
                 aria-required
+                enterKeyHint="go"
               />
             </div>
           ) : null}
 
           {error ? (
-            <p className="onboarding-hint" role="alert">
+            <p className="form-error" role="alert">
               {error}
             </p>
           ) : null}
 
-          <button
-            type="submit"
-            className="btn btn-primary btn-block"
-            disabled={busy}
-            style={{ marginTop: 8 }}
-          >
+          <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={busy}>
             {busy
               ? isSignup
                 ? 'Creating…'
@@ -174,8 +187,10 @@ export function Auth({ mode }: { mode: 'login' | 'signup' }) {
           </button>
         </form>
 
-        <p className="step-sub" style={{ marginTop: 20 }}>
-          <Link to="/">Back to welcome</Link>
+        <p className="auth-foot">
+          <Link to="/" replace>
+            Back to welcome
+          </Link>
         </p>
       </main>
     </div>

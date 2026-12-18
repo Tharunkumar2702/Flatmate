@@ -1,5 +1,6 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { PhotoPicker } from '../components/PhotoPicker'
 import { useApp } from '../context/AppContext'
 import {
   CLEANLINESS_LABELS,
@@ -7,29 +8,39 @@ import {
   FOOD_LABELS,
   GUESTS_LABELS,
   HOBBY_OPTIONS,
-  LOOKING_FOR_LABELS,
   SLEEP_LABELS,
   SMOKING_LABELS,
+  type AvatarId,
   type Cleanliness,
   type Drinking,
   type FoodPreference,
   type GuestsComfort,
   type Hobby,
-  type LookingFor,
   type SleepTiming,
   type Smoking,
   type UserProfile,
 } from '../types'
+import { useSafeBack } from '../utils/overlay'
 import {
   DEFAULT_PHOTO_GRADIENT,
   MAX_BIO_LENGTH,
   MAX_CITY_LENGTH,
   MAX_NAME_LENGTH,
   parseUserProfile,
+  sanitizeAvatarId,
+  sanitizePhotoDataUrl,
   sanitizePhotoGradient,
 } from '../utils/validate'
 
-const TOTAL_STEPS = 8
+const STEP_BASICS = 0
+const STEP_PHOTO = 1
+const STEP_BIO = 2
+const STEP_HOBBIES = 3
+const STEP_SLEEP = 4
+const STEP_SMOKE_DRINK = 5
+const STEP_FOOD = 6
+const STEP_HOME = 7
+const STEP_SEARCH = 8
 
 type Draft = {
   name: string
@@ -43,10 +54,13 @@ type Draft = {
   foodPreference: FoodPreference | ''
   cleanliness: Cleanliness | ''
   guestsComfort: GuestsComfort | ''
-  lookingFor: LookingFor | ''
   budgetMin: string
   budgetMax: string
+  avatarId: AvatarId | null
+  photoDataUrl: string | null
 }
+
+type Invalid = Partial<Record<'name' | 'age' | 'city' | 'bio', boolean>>
 
 const initialDraft = (existing: UserProfile | null): Draft => ({
   name: existing?.name ?? '',
@@ -60,142 +74,179 @@ const initialDraft = (existing: UserProfile | null): Draft => ({
   foodPreference: existing?.foodPreference ?? '',
   cleanliness: existing?.cleanliness ?? '',
   guestsComfort: existing?.guestsComfort ?? '',
-  lookingFor: existing?.lookingFor ?? '',
   budgetMin: existing ? String(existing.budgetMin) : '10000',
   budgetMax: existing ? String(existing.budgetMax) : '20000',
+  avatarId: existing ? sanitizeAvatarId(existing.avatarId) : null,
+  photoDataUrl: existing ? sanitizePhotoDataUrl(existing.photoDataUrl) : null,
 })
 
-function initialsFromName(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return 'FM'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return (parts[0][0] + parts[1][0]).toUpperCase()
+const ONBOARDING_STEPS = 9
+
+function gateFor(
+  step: number,
+  draft: Draft,
+): { canContinue: boolean; hint: string | null; invalid: Invalid } {
+  switch (step) {
+    case STEP_BASICS: {
+      const nameTrim = draft.name.trim()
+      const cityTrim = draft.city.trim()
+      const ageNum = Number(draft.age)
+      const nameOk = nameTrim.length >= 2 && nameTrim.length <= MAX_NAME_LENGTH
+      const ageOk =
+        draft.age.trim() !== '' && Number.isInteger(ageNum) && ageNum >= 18 && ageNum <= 80
+      const cityOk = cityTrim.length >= 2 && cityTrim.length <= MAX_CITY_LENGTH
+      const missing: string[] = []
+      if (!nameOk) missing.push(`name (2–${MAX_NAME_LENGTH} characters)`)
+      if (!ageOk) missing.push('age (18–80)')
+      if (!cityOk) missing.push(`city / area (2–${MAX_CITY_LENGTH} characters)`)
+      return {
+        canContinue: nameOk && ageOk && cityOk,
+        hint: missing.length > 0 ? `Fill in ${missing.join(', ')} to continue.` : null,
+        // Highlight only when the user typed something invalid — not empty defaults
+        invalid: {
+          name: nameTrim.length > 0 && (nameTrim.length < 2 || nameTrim.length > MAX_NAME_LENGTH),
+          age: draft.age.trim() !== '' && (ageNum < 18 || ageNum > 80),
+          city: cityTrim.length > 0 && (cityTrim.length < 2 || cityTrim.length > MAX_CITY_LENGTH),
+        },
+      }
+    }
+    case STEP_PHOTO: {
+      const photoOk = Boolean(sanitizePhotoDataUrl(draft.photoDataUrl))
+      const avatarOk = Boolean(sanitizeAvatarId(draft.avatarId))
+      const ok = photoOk || avatarOk
+      return {
+        canContinue: ok,
+        hint: ok ? null : 'Upload a photo or pick an avatar to continue.',
+        invalid: {},
+      }
+    }
+    case STEP_BIO: {
+      const len = draft.bio.trim().length
+      const ok = len >= 20 && len <= MAX_BIO_LENGTH
+      return {
+        canContinue: ok,
+        hint: ok
+          ? null
+          : len > MAX_BIO_LENGTH
+            ? `Bio can be at most ${MAX_BIO_LENGTH} characters.`
+            : `Bio needs at least 20 characters (${len}/20).`,
+        invalid: { bio: len > 0 && !ok },
+      }
+    }
+    case STEP_HOBBIES: {
+      const count = draft.hobbies.length
+      const ok = count >= 2 && count <= 8
+      return {
+        canContinue: ok,
+        hint: ok
+          ? null
+          : count < 2
+            ? `Pick at least 2 hobbies (${count} selected).`
+            : 'Pick up to 8 hobbies.',
+        invalid: {},
+      }
+    }
+    case STEP_SLEEP:
+      return {
+        canContinue: Boolean(draft.sleepTiming),
+        hint: draft.sleepTiming ? null : 'Select a sleep timing to continue.',
+        invalid: {},
+      }
+    case STEP_SMOKE_DRINK: {
+      const ok = Boolean(draft.smoking) && Boolean(draft.drinking)
+      const missing: string[] = []
+      if (!draft.smoking) missing.push('smoking')
+      if (!draft.drinking) missing.push('drinking')
+      return {
+        canContinue: ok,
+        hint: ok ? null : `Select your ${missing.join(' and ')} preference.`,
+        invalid: {},
+      }
+    }
+    case STEP_FOOD:
+      return {
+        canContinue: Boolean(draft.foodPreference),
+        hint: draft.foodPreference ? null : 'Select a food preference.',
+        invalid: {},
+      }
+    case STEP_HOME: {
+      const ok = Boolean(draft.cleanliness) && Boolean(draft.guestsComfort)
+      const missing: string[] = []
+      if (!draft.cleanliness) missing.push('cleanliness')
+      if (!draft.guestsComfort) missing.push('guests comfort')
+      return {
+        canContinue: ok,
+        hint: ok ? null : `Select ${missing.join(' and ')}.`,
+        invalid: {},
+      }
+    }
+    case STEP_SEARCH: {
+      const min = Number(draft.budgetMin)
+      const max = Number(draft.budgetMax)
+      const budgetOk = min > 0 && max >= min
+      return {
+        canContinue: budgetOk,
+        hint: budgetOk ? null : 'Set a valid budget range (max ≥ min).',
+        invalid: {},
+      }
+    }
+    default:
+      return { canContinue: false, hint: null, invalid: {} }
+  }
+}
+
+function stepFromState(state: unknown): number {
+  const step = (state as { step?: unknown } | null)?.step
+  return typeof step === 'number' && Number.isInteger(step) && step >= 0 && step < ONBOARDING_STEPS
+    ? step
+    : 0
 }
 
 export function Onboarding() {
   const { profile, saveProfile } = useApp()
   const navigate = useNavigate()
-  const [step, setStep] = useState(0)
+  const location = useLocation()
+  const leave = useSafeBack('/')
+  const step = stepFromState(location.state)
   const [draft, setDraft] = useState<Draft>(() => initialDraft(profile))
+  const finishing = useRef(false)
+  const titleRef = useRef<HTMLDivElement>(null)
+  const firstRender = useRef(true)
 
-  const progress = ((step + 1) / TOTAL_STEPS) * 100
-
-  const stepGate = useMemo(() => {
-    switch (step) {
-      case 0: {
-        const nameTrim = draft.name.trim()
-        const cityTrim = draft.city.trim()
-        const ageNum = Number(draft.age)
-        const nameOk = nameTrim.length >= 2 && nameTrim.length <= MAX_NAME_LENGTH
-        const ageOk =
-          draft.age.trim() !== '' &&
-          Number.isInteger(ageNum) &&
-          ageNum >= 18 &&
-          ageNum <= 80
-        const cityOk = cityTrim.length >= 2 && cityTrim.length <= MAX_CITY_LENGTH
-        const missing: string[] = []
-        if (!nameOk) missing.push(`name (2–${MAX_NAME_LENGTH} characters)`)
-        if (!ageOk) missing.push('age (18–80)')
-        if (!cityOk) missing.push(`city / area (2–${MAX_CITY_LENGTH} characters)`)
-        return {
-          canContinue: nameOk && ageOk && cityOk,
-          hint:
-            missing.length > 0
-              ? `Fill in ${missing.join(', ')} to continue.`
-              : null,
-          // Highlight only when the user typed something invalid — not empty defaults
-          invalid: {
-            name:
-              nameTrim.length > 0 &&
-              (nameTrim.length < 2 || nameTrim.length > MAX_NAME_LENGTH),
-            age: draft.age.trim() !== '' && (ageNum < 18 || ageNum > 80),
-            city:
-              cityTrim.length > 0 &&
-              (cityTrim.length < 2 || cityTrim.length > MAX_CITY_LENGTH),
-          },
-        }
-      }
-      case 1: {
-        const len = draft.bio.trim().length
-        const ok = len >= 20 && len <= MAX_BIO_LENGTH
-        return {
-          canContinue: ok,
-          hint: ok
-            ? null
-            : len > MAX_BIO_LENGTH
-              ? `Bio can be at most ${MAX_BIO_LENGTH} characters.`
-              : `Bio needs at least 20 characters (${len}/20).`,
-          invalid: { bio: len > 0 && !ok },
-        }
-      }
-      case 2: {
-        const count = draft.hobbies.length
-        const ok = count >= 2 && count <= 8
-        return {
-          canContinue: ok,
-          hint: ok
-            ? null
-            : count < 2
-              ? `Pick at least 2 hobbies (${count} selected).`
-              : 'Pick up to 8 hobbies.',
-          invalid: {},
-        }
-      }
-      case 3:
-        return {
-          canContinue: Boolean(draft.sleepTiming),
-          hint: draft.sleepTiming ? null : 'Select a sleep timing to continue.',
-          invalid: {},
-        }
-      case 4: {
-        const ok = Boolean(draft.smoking) && Boolean(draft.drinking)
-        const missing: string[] = []
-        if (!draft.smoking) missing.push('smoking')
-        if (!draft.drinking) missing.push('drinking')
-        return {
-          canContinue: ok,
-          hint: ok ? null : `Select your ${missing.join(' and ')} preference.`,
-          invalid: {},
-        }
-      }
-      case 5:
-        return {
-          canContinue: Boolean(draft.foodPreference),
-          hint: draft.foodPreference ? null : 'Select a food preference.',
-          invalid: {},
-        }
-      case 6: {
-        const ok = Boolean(draft.cleanliness) && Boolean(draft.guestsComfort)
-        const missing: string[] = []
-        if (!draft.cleanliness) missing.push('cleanliness')
-        if (!draft.guestsComfort) missing.push('guests comfort')
-        return {
-          canContinue: ok,
-          hint: ok ? null : `Select ${missing.join(' and ')}.`,
-          invalid: {},
-        }
-      }
-      case 7: {
-        const min = Number(draft.budgetMin)
-        const max = Number(draft.budgetMax)
-        const lookingOk = Boolean(draft.lookingFor)
-        const budgetOk = min > 0 && max >= min
-        return {
-          canContinue: lookingOk && budgetOk,
-          hint: !lookingOk
-            ? "Select what you're looking for."
-            : !budgetOk
-              ? 'Set a valid budget range (max ≥ min).'
-              : null,
-          invalid: {},
-        }
-      }
-      default:
-        return { canContinue: false, hint: null, invalid: {} }
-    }
-  }, [draft, step])
-
+  const totalSteps = ONBOARDING_STEPS
+  const isLastStep = step >= totalSteps - 1
+  const stepGate = useMemo(() => gateFor(step, draft), [draft, step])
   const canContinue = stepGate.canContinue
+
+  // Steps are history entries, so Android Back and browser Back return one step at a time.
+  // A reload keeps the entry but not the draft, so fall back to the first unfinished step.
+  useEffect(() => {
+    if (finishing.current) return
+    for (let earlier = 0; earlier < step; earlier += 1) {
+      if (!gateFor(earlier, draft).canContinue) {
+        navigate('/onboarding', { replace: true, state: { step: earlier } })
+        return
+      }
+    }
+  }, [draft, navigate, step])
+
+  // Finishing first walks back to the step-0 entry, then swaps it for Discover,
+  // so Back from Discover never lands inside onboarding again.
+  useEffect(() => {
+    if (finishing.current && step === 0) {
+      finishing.current = false
+      navigate('/discover', { replace: true })
+    }
+  }, [navigate, step])
+
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false
+      return
+    }
+    window.scrollTo(0, 0)
+    titleRef.current?.querySelector<HTMLElement>('.step-title')?.focus({ preventScroll: true })
+  }, [step])
 
   const toggleHobby = (hobby: Hobby) => {
     setDraft((d) => {
@@ -209,16 +260,18 @@ export function Onboarding() {
   const finish = () => {
     const min = Number(draft.budgetMin)
     const max = Number(draft.budgetMax)
+    const lookingFor = profile?.lookingFor ?? null
     const next: UserProfile = {
       id: profile?.id ?? 'me',
       name: draft.name.trim(),
       age: Number(draft.age),
       bio: draft.bio.trim(),
       city: draft.city.trim(),
-      photoGradient: sanitizePhotoGradient(
-        profile?.photoGradient ?? DEFAULT_PHOTO_GRADIENT,
-      ),
-      photoInitials: initialsFromName(draft.name),
+      photoGradient: sanitizePhotoGradient(profile?.photoGradient ?? DEFAULT_PHOTO_GRADIENT),
+      photoInitials: profile?.photoInitials ?? '',
+      avatarId: sanitizeAvatarId(draft.avatarId),
+      photoDataUrl: sanitizePhotoDataUrl(draft.photoDataUrl),
+      flatPhotos: lookingFor === 'seeking_flatmate' ? (profile?.flatPhotos ?? []) : [],
       hobbies: draft.hobbies,
       sleepTiming: draft.sleepTiming as SleepTiming,
       smoking: draft.smoking as Smoking,
@@ -226,41 +279,55 @@ export function Onboarding() {
       foodPreference: draft.foodPreference as FoodPreference,
       cleanliness: draft.cleanliness as Cleanliness,
       guestsComfort: draft.guestsComfort as GuestsComfort,
-      lookingFor: draft.lookingFor as LookingFor,
+      lookingFor,
       budgetMin: min,
       budgetMax: max,
     }
     if (!parseUserProfile(next)) return
     saveProfile(next, true)
-    navigate('/discover')
+    finishing.current = true
+    if (step > 0) navigate(-step)
+    else navigate('/discover', { replace: true })
   }
 
   const next = () => {
-    if (step >= TOTAL_STEPS - 1) {
+    if (!canContinue) return
+    if (isLastStep) {
       finish()
       return
     }
-    setStep((s) => s + 1)
+    navigate('/onboarding', { state: { step: step + 1 } })
   }
 
   const back = () => {
-    if (step === 0) {
-      navigate('/')
-      return
-    }
-    setStep((s) => s - 1)
+    if (step > 0) navigate(-1)
+    else leave()
   }
 
   return (
     <div className="app-shell">
-      <main className="app-main no-nav">
-        <div className="onboarding-header">
-          <div className="progress-track" aria-hidden>
-            <div className="progress-fill" style={{ width: `${progress}%` }} />
+      <main className="onboarding">
+        <div className="top-bar onboarding-top">
+          <div
+            className="progress"
+            role="progressbar"
+            aria-label="Onboarding progress"
+            aria-valuemin={1}
+            aria-valuemax={totalSteps}
+            aria-valuenow={step + 1}
+            aria-valuetext={`Step ${step + 1} of ${totalSteps}`}
+          >
+            <span
+              className="progress-fill"
+              style={{ transform: `scaleX(${(step + 1) / totalSteps})` }}
+            />
           </div>
-          <div className="step-kicker">
-            Step {step + 1} of {TOTAL_STEPS}
-          </div>
+          <span className="progress-count" aria-hidden="true">
+            {step + 1}/{totalSteps}
+          </span>
+        </div>
+
+        <div ref={titleRef}>
           <StepContent
             draft={draft}
             setDraft={setDraft}
@@ -270,11 +337,11 @@ export function Onboarding() {
           />
         </div>
 
-        {stepGate.hint && (
+        {stepGate.hint ? (
           <p id="onboarding-hint" className="onboarding-hint" role="status">
             {stepGate.hint}
           </p>
-        )}
+        ) : null}
 
         <div className="onboarding-footer">
           <button type="button" className="btn btn-ghost" onClick={back}>
@@ -285,10 +352,9 @@ export function Onboarding() {
             className="btn btn-primary"
             disabled={!canContinue}
             onClick={next}
-            style={{ opacity: canContinue ? 1 : 0.5 }}
             aria-describedby={stepGate.hint ? 'onboarding-hint' : undefined}
           >
-            {step === TOTAL_STEPS - 1 ? 'Start matching' : 'Continue'}
+            {isLastStep ? 'Start matching' : 'Continue'}
           </button>
         </div>
       </main>
@@ -304,6 +370,28 @@ function RequiredMark() {
   )
 }
 
+function OptionButton({
+  selected,
+  onSelect,
+  children,
+}: {
+  selected: boolean
+  onSelect: () => void
+  children: string
+}) {
+  return (
+    <button
+      type="button"
+      className={`option-card${selected ? ' selected' : ''}`}
+      aria-pressed={selected}
+      onClick={onSelect}
+    >
+      <span>{children}</span>
+      <span className="option-mark" aria-hidden="true" />
+    </button>
+  )
+}
+
 function StepContent({
   step,
   draft,
@@ -315,17 +403,19 @@ function StepContent({
   draft: Draft
   setDraft: Dispatch<SetStateAction<Draft>>
   toggleHobby: (h: Hobby) => void
-  invalid: Partial<Record<'name' | 'age' | 'city' | 'bio', boolean>>
+  invalid: Invalid
 }) {
   const bioLen = draft.bio.trim().length
 
   return (
     <div className="onboarding-body" key={step}>
-      {step === 0 && (
+      {step === STEP_BASICS && (
         <>
-          <h1 className="step-title">Who are you?</h1>
+          <h1 className="step-title" tabIndex={-1}>
+            Who are you?
+          </h1>
           <p className="step-sub">The basics — so people know who they&apos;re matching with.</p>
-          <div style={{ marginTop: 20 }}>
+          <div className="step-fields">
             <div className={`field${invalid.name ? ' field-invalid' : ''}`}>
               <label htmlFor="name">
                 Name <RequiredMark />
@@ -337,6 +427,7 @@ function StepContent({
                 placeholder="Your first name"
                 maxLength={MAX_NAME_LENGTH}
                 autoComplete="given-name"
+                enterKeyHint="next"
                 aria-required
                 aria-invalid={invalid.name || undefined}
               />
@@ -354,6 +445,7 @@ function StepContent({
                 onChange={(e) => setDraft((d) => ({ ...d, age: e.target.value }))}
                 placeholder="e.g. 25"
                 inputMode="numeric"
+                enterKeyHint="next"
                 aria-required
                 aria-invalid={invalid.age || undefined}
               />
@@ -369,6 +461,8 @@ function StepContent({
                 onChange={(e) => setDraft((d) => ({ ...d, city: e.target.value }))}
                 placeholder="e.g. Koramangala, Bangalore"
                 maxLength={MAX_CITY_LENGTH}
+                autoComplete="address-level2"
+                enterKeyHint="done"
                 aria-required
                 aria-invalid={invalid.city || undefined}
               />
@@ -377,11 +471,37 @@ function StepContent({
         </>
       )}
 
-      {step === 1 && (
+      {step === STEP_PHOTO && (
         <>
-          <h1 className="step-title">Your vibe in a few lines</h1>
+          <h1 className="step-title" tabIndex={-1}>
+            Add a photo
+          </h1>
+          <p className="step-sub">
+            Upload a photo or pick an avatar <RequiredMark /> — this is what people see first.
+          </p>
+          <div className="step-fields">
+            <PhotoPicker
+              avatarId={draft.avatarId}
+              photoDataUrl={draft.photoDataUrl}
+              onChange={({ avatarId, photoDataUrl }) =>
+                setDraft((d) => ({
+                  ...d,
+                  avatarId,
+                  photoDataUrl,
+                }))
+              }
+            />
+          </div>
+        </>
+      )}
+
+      {step === STEP_BIO && (
+        <>
+          <h1 className="step-title" tabIndex={-1}>
+            Your vibe in a few lines
+          </h1>
           <p className="step-sub">Think dating-app bio, but for sharing a kitchen.</p>
-          <div style={{ marginTop: 20 }}>
+          <div className="step-fields">
             <div className={`field${invalid.bio ? ' field-invalid' : ''}`}>
               <label htmlFor="bio">
                 Bio <RequiredMark />
@@ -403,176 +523,167 @@ function StepContent({
         </>
       )}
 
-      {step === 2 && (
+      {step === STEP_HOBBIES && (
         <>
-          <h1 className="step-title">What do you love?</h1>
+          <h1 className="step-title" tabIndex={-1}>
+            What do you love?
+          </h1>
           <p className="step-sub">
             Pick 2–8 hobbies <RequiredMark /> — overlap fuels your match score.
           </p>
-          <div className="chip-grid" style={{ marginTop: 20 }}>
+          <div className="chip-grid step-fields">
             {HOBBY_OPTIONS.map((hobby) => (
               <button
                 key={hobby}
                 type="button"
                 className={`chip${draft.hobbies.includes(hobby) ? ' selected' : ''}`}
+                aria-pressed={draft.hobbies.includes(hobby)}
                 onClick={() => toggleHobby(hobby)}
               >
                 {hobby}
               </button>
             ))}
           </div>
-          <p className="field-help" style={{ marginTop: 12 }}>
-            {draft.hobbies.length} selected
-          </p>
+          <p className="field-help chip-count">{draft.hobbies.length} selected</p>
         </>
       )}
 
-      {step === 3 && (
+      {step === STEP_SLEEP && (
         <>
-          <h1 className="step-title">Sleep timings?</h1>
+          <h1 className="step-title" tabIndex={-1}>
+            Sleep timings?
+          </h1>
           <p className="step-sub">
             Choose one <RequiredMark /> — early birds and night owls can coexist if they know.
           </p>
-          <div className="option-stack" style={{ marginTop: 20 }}>
+          <div className="option-stack step-fields">
             {(Object.keys(SLEEP_LABELS) as SleepTiming[]).map((key) => (
-              <button
+              <OptionButton
                 key={key}
-                type="button"
-                className={`option-card${draft.sleepTiming === key ? ' selected' : ''}`}
-                onClick={() => setDraft((d) => ({ ...d, sleepTiming: key }))}
+                selected={draft.sleepTiming === key}
+                onSelect={() => setDraft((d) => ({ ...d, sleepTiming: key }))}
               >
                 {SLEEP_LABELS[key]}
-              </button>
+              </OptionButton>
             ))}
           </div>
         </>
       )}
 
-      {step === 4 && (
+      {step === STEP_SMOKE_DRINK && (
         <>
-          <h1 className="step-title">Smoke &amp; drink?</h1>
+          <h1 className="step-title" tabIndex={-1}>
+            Smoke &amp; drink?
+          </h1>
           <p className="step-sub">Honesty here saves awkward roommate talks later.</p>
-          <div style={{ marginTop: 20 }}>
-            <p style={{ fontWeight: 700, marginBottom: 10, fontSize: '0.85rem' }}>
+          <div className="step-fields">
+            <p className="group-label">
               Smoking <RequiredMark />
             </p>
-            <div className="option-stack" style={{ marginBottom: 20 }}>
+            <div className="option-stack">
               {(Object.keys(SMOKING_LABELS) as Smoking[]).map((key) => (
-                <button
+                <OptionButton
                   key={key}
-                  type="button"
-                  className={`option-card${draft.smoking === key ? ' selected' : ''}`}
-                  onClick={() => setDraft((d) => ({ ...d, smoking: key }))}
+                  selected={draft.smoking === key}
+                  onSelect={() => setDraft((d) => ({ ...d, smoking: key }))}
                 >
                   {SMOKING_LABELS[key]}
-                </button>
+                </OptionButton>
               ))}
             </div>
-            <p style={{ fontWeight: 700, marginBottom: 10, fontSize: '0.85rem' }}>
+            <p className="group-label">
               Drinking <RequiredMark />
             </p>
             <div className="option-stack">
               {(Object.keys(DRINKING_LABELS) as Drinking[]).map((key) => (
-                <button
+                <OptionButton
                   key={key}
-                  type="button"
-                  className={`option-card${draft.drinking === key ? ' selected' : ''}`}
-                  onClick={() => setDraft((d) => ({ ...d, drinking: key }))}
+                  selected={draft.drinking === key}
+                  onSelect={() => setDraft((d) => ({ ...d, drinking: key }))}
                 >
                   {DRINKING_LABELS[key]}
-                </button>
+                </OptionButton>
               ))}
             </div>
           </div>
         </>
       )}
 
-      {step === 5 && (
+      {step === STEP_FOOD && (
         <>
-          <h1 className="step-title">Food preference</h1>
+          <h1 className="step-title" tabIndex={-1}>
+            Food preference
+          </h1>
           <p className="step-sub">
             Pick one <RequiredMark /> — shared fridge diplomacy starts here.
           </p>
-          <div className="option-stack" style={{ marginTop: 20 }}>
+          <div className="option-stack step-fields">
             {(Object.keys(FOOD_LABELS) as FoodPreference[]).map((key) => (
-              <button
+              <OptionButton
                 key={key}
-                type="button"
-                className={`option-card${draft.foodPreference === key ? ' selected' : ''}`}
-                onClick={() => setDraft((d) => ({ ...d, foodPreference: key }))}
+                selected={draft.foodPreference === key}
+                onSelect={() => setDraft((d) => ({ ...d, foodPreference: key }))}
               >
                 {FOOD_LABELS[key]}
-              </button>
+              </OptionButton>
             ))}
           </div>
         </>
       )}
 
-      {step === 6 && (
+      {step === STEP_HOME && (
         <>
-          <h1 className="step-title">Home habits</h1>
+          <h1 className="step-title" tabIndex={-1}>
+            Home habits
+          </h1>
           <p className="step-sub">Cleanliness and guests — the classic roommate chat.</p>
-          <div style={{ marginTop: 20 }}>
-            <p style={{ fontWeight: 700, marginBottom: 10, fontSize: '0.85rem' }}>
+          <div className="step-fields">
+            <p className="group-label">
               Cleanliness <RequiredMark />
             </p>
-            <div className="option-stack" style={{ marginBottom: 20 }}>
+            <div className="option-stack">
               {(Object.keys(CLEANLINESS_LABELS) as Cleanliness[]).map((key) => (
-                <button
+                <OptionButton
                   key={key}
-                  type="button"
-                  className={`option-card${draft.cleanliness === key ? ' selected' : ''}`}
-                  onClick={() => setDraft((d) => ({ ...d, cleanliness: key }))}
+                  selected={draft.cleanliness === key}
+                  onSelect={() => setDraft((d) => ({ ...d, cleanliness: key }))}
                 >
                   {CLEANLINESS_LABELS[key]}
-                </button>
+                </OptionButton>
               ))}
             </div>
-            <p style={{ fontWeight: 700, marginBottom: 10, fontSize: '0.85rem' }}>
+            <p className="group-label">
               Guests &amp; parties <RequiredMark />
             </p>
             <div className="option-stack">
               {(Object.keys(GUESTS_LABELS) as GuestsComfort[]).map((key) => (
-                <button
+                <OptionButton
                   key={key}
-                  type="button"
-                  className={`option-card${draft.guestsComfort === key ? ' selected' : ''}`}
-                  onClick={() => setDraft((d) => ({ ...d, guestsComfort: key }))}
+                  selected={draft.guestsComfort === key}
+                  onSelect={() => setDraft((d) => ({ ...d, guestsComfort: key }))}
                 >
                   {GUESTS_LABELS[key]}
-                </button>
+                </OptionButton>
               ))}
             </div>
           </div>
         </>
       )}
 
-      {step === 7 && (
+      {step === STEP_SEARCH && (
         <>
-          <h1 className="step-title">Budget &amp; search</h1>
-          <p className="step-sub">What you&apos;re looking for and what you can spend.</p>
-          <div style={{ marginTop: 20 }}>
-            <p style={{ fontWeight: 700, marginBottom: 10, fontSize: '0.85rem' }}>
-              Looking for <RequiredMark />
-            </p>
-            <div className="option-stack" style={{ marginBottom: 20 }}>
-              {(Object.keys(LOOKING_FOR_LABELS) as LookingFor[]).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`option-card${draft.lookingFor === key ? ' selected' : ''}`}
-                  onClick={() => setDraft((d) => ({ ...d, lookingFor: key }))}
-                >
-                  {LOOKING_FOR_LABELS[key]}
-                </button>
-              ))}
-            </div>
+          <h1 className="step-title" tabIndex={-1}>
+            Budget &amp; search
+          </h1>
+          <p className="step-sub">What you can spend each month.</p>
+          <div className="step-fields">
             <div className="range-row">
               <div className="field">
                 <label htmlFor="budgetMin">Budget min (₹)</label>
                 <input
                   id="budgetMin"
                   type="number"
+                  inputMode="numeric"
                   min={1000}
                   step={500}
                   value={draft.budgetMin}
@@ -584,6 +695,7 @@ function StepContent({
                 <input
                   id="budgetMax"
                   type="number"
+                  inputMode="numeric"
                   min={1000}
                   step={500}
                   value={draft.budgetMax}

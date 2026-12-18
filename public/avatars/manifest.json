@@ -1,0 +1,17 @@
+{
+  "avatars": [
+    { "id": "female-1", "gender": "female", "path": "/avatars/female-1.svg" },
+    { "id": "female-2", "gender": "female", "path": "/avatars/female-2.svg" },
+    { "id": "female-3", "gender": "female", "path": "/avatars/female-3.svg" },
+    { "id": "female-4", "gender": "female", "path": "/avatars/female-4.svg" },
+    { "id": "female-5", "gender": "female", "path": "/avatars/female-5.svg" },
+    { "id": "female-6", "gender": "female", "path": "/avatars/female-6.svg" },
+    { "id": "male-1", "gender": "male", "path": "/avatars/male-1.svg" },
+    { "id": "male-2", "gender": "male", "path": "/avatars/male-2.svg" },
+    { "id": "male-3", "gender": "male", "path": "/avatars/male-3.svg" },
+    { "id": "male-4", "gender": "male", "path": "/avatars/male-4.svg" },
+    { "id": "male-5", "gender": "male", "path": "/avatars/male-5.svg" },
+    { "id": "male-6", "gender": "male", "path": "/avatars/male-6.svg" },
+    { "id": "neutral", "gender": "neutral", "path": "/avatars/neutral.svg" }
+  ]
+}

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FlatMatch mark from public/favicon.svg, centred inside the 66dp adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.5"
+        android:scaleY="1.5"
+        android:translateX="6"
+        android:translateY="10.5">
+        <path
+            android:fillColor="@color/flatmatch_mist"
+            android:fillAlpha="0.9"
+            android:pathData="M20,18h24v4H20z" />
+        <path
+            android:fillColor="@color/flatmatch_paper"
+            android:pathData="M24,14h16v6H24z" />
+        <path
+            android:fillColor="@color/flatmatch_coral"
+            android:pathData="M32,44s-12,-7.2 -12,-15.2A6.4,6.4 0,0 1,32 24.4a6.4,6.4 0,0 1,12 4.4C44,36.8 32,44 32,44z" />
+    </group>
+</vector>

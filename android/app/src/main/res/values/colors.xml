@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep in sync with the paper and sage-600 custom properties in src/styles/global.css -->
+    <color name="flatmatch_paper">#F7FAF8</color>
+    <color name="flatmatch_sage">#3D7A68</color>
+    <color name="flatmatch_coral">#E07A5F</color>
+    <color name="flatmatch_mist">#E4EFE8</color>
+</resources>

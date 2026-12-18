@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FlatMatch</string>
+    <string name="title_activity_main">FlatMatch</string>
+    <string name="package_name">com.flatmatch.app</string>
+    <string name="custom_url_scheme">com.flatmatch.app</string>
+</resources>

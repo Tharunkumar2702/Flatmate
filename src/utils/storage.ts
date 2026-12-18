@@ -2,6 +2,7 @@ import { MOCK_PROFILES } from '../data/mockProfiles'
 import type {
   AppState,
   EncryptedStoredMessage,
+  Membership,
   StoredConversation,
   UserProfile,
 } from '../types'
@@ -35,6 +36,7 @@ import {
   parseEncryptedPayload,
   parseIdList,
   parseUserProfile,
+  sanitizeMembership,
 } from './validate'
 
 export class PersistError extends Error {
@@ -69,6 +71,9 @@ interface ActivityRecord {
   matches: string[]
   likedBy: string[]
   onboardingComplete: boolean
+  membership: Membership
+  chatDay: string
+  chatSentToday: number
 }
 
 interface PersistedStateV2 {
@@ -79,6 +84,9 @@ interface PersistedStateV2 {
   passes: string[]
   matches: string[]
   likedBy: string[]
+  membership: Membership
+  chatDay: string
+  chatSentToday: number
   conversations: PersistedConversationV2[]
 }
 
@@ -107,6 +115,9 @@ export const defaultState = (): AppState => ({
   matches: [],
   likedBy: ['m1', 'm3', 'm5', 'm8', 'm10', 'm12'],
   conversations: [],
+  membership: 'free',
+  chatDay: '',
+  chatSentToday: 0,
 })
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -153,7 +164,21 @@ function sanitizeActivity(parsed: Record<string, unknown>): ActivityRecord {
     passes,
     matches,
     likedBy,
+    membership: sanitizeMembership(parsed.membership),
+    chatDay: sanitizeChatDay(parsed.chatDay),
+    chatSentToday: sanitizeChatSentToday(parsed.chatSentToday),
   }
+}
+
+function sanitizeChatDay(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return ''
+  return value
+}
+
+function sanitizeChatSentToday(value: unknown): number {
+  if (!isFiniteNumber(value) || value < 0) return 0
+  return Math.floor(value)
 }
 
 function parseEncryptedBlob(value: unknown): EncryptedBlob | null {
@@ -277,6 +302,9 @@ async function decryptActivity(
     passes: parsed.passes,
     matches: parsed.matches,
     likedBy: parsed.likedBy,
+    membership: parsed.membership,
+    chatDay: parsed.chatDay,
+    chatSentToday: parsed.chatSentToday,
   })
   return activity
 }
@@ -600,6 +628,9 @@ async function hydrateV2(
       passes: envelope.passes,
       matches: envelope.matches,
       likedBy: envelope.likedBy,
+      membership: envelope.membership,
+      chatDay: envelope.chatDay,
+      chatSentToday: envelope.chatSentToday,
       conversations: await hydrateConversations(
         masterKey,
         envelope.conversations,
@@ -615,6 +646,9 @@ async function hydrateV2(
     passes: envelope.passes,
     matches: envelope.matches,
     likedBy: envelope.likedBy,
+    membership: envelope.membership,
+    chatDay: envelope.chatDay,
+    chatSentToday: envelope.chatSentToday,
     conversations: await hydrateConversations(
       masterKey,
       envelope.conversations,
@@ -647,6 +681,9 @@ async function hydrateV3(
         matches: [],
         likedBy: defaultState().likedBy,
         onboardingComplete: envelope.onboardingComplete,
+        membership: defaultState().membership,
+        chatDay: defaultState().chatDay,
+        chatSentToday: defaultState().chatSentToday,
       }
 
   return {
@@ -656,6 +693,9 @@ async function hydrateV3(
     passes: activity.passes,
     matches: activity.matches,
     likedBy: activity.likedBy,
+    membership: activity.membership,
+    chatDay: activity.chatDay,
+    chatSentToday: activity.chatSentToday,
     conversations: await hydrateConversations(
       masterKey,
       envelope.conversations,
@@ -814,6 +854,9 @@ export async function persistState(
       passes: state.passes,
       matches: state.matches,
       likedBy: state.likedBy,
+      membership: state.membership,
+      chatDay: state.chatDay,
+      chatSentToday: state.chatSentToday,
     })
 
     const envelope: PersistedStateV3 = {
